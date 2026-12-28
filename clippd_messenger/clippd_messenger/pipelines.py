@@ -13,7 +13,7 @@ class MongoPipeline:
     def from_crawler(cls, crawler):
         return cls(
             mongo_uri=crawler.settings.get("MONGO_URI"),
-            mongo_db=crawler.settings.get("MONGO_DATABASE", "clippd_rankings"),
+            mongo_db=crawler.settings.get("MONGO_DB") or "clippd_rankings",
         )
 
     def open_spider(self):
@@ -24,5 +24,7 @@ class MongoPipeline:
         self.client.close()
 
     def process_item(self, item):
-        self.db[self.collection_name].insert_one(ItemAdapter(item).asdict())
+        document = ItemAdapter(item).asdict()
+        team = {key: document[key] for key in ("division", "name", "gender")}
+        self.db[self.collection_name].update_one(team, {"$set": document}, upsert=True)
         return item
