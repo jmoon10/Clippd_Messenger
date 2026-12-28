@@ -33,5 +33,6 @@ def create_message():
     return "\n".join(message_list)
     
 
-message = create_message()
-send_message(message)
+def send_update():
+    message = create_message()
+    return send_message(message)
