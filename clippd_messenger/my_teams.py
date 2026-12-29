@@ -9,8 +9,8 @@ load_dotenv()
 MONGO_URI = os.getenv("MONGO_URI")
 MONGO_DB = os.getenv("MONGO_DB")
 
-client = pymongo.MongoClient(f"{MONGO_URI}")
-db = client[f"{MONGO_DB}"]
+client = pymongo.MongoClient(MONGO_URI)
+db = client[MONGO_DB]
 collection = db["team_rankings"]
 
 from scrapy.crawler import CrawlerProcess
