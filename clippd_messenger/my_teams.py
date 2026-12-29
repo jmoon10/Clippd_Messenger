@@ -54,17 +54,17 @@ def is_following(user_input: dict):
         return True
     return False
 
-# TODO: recreate input so division is normalized
 
-# from clippd_messenger.items import normalize_division
-# input = {
-#     "division" : normalize_division(input("Division: ")),
-#     "name" : input("Name: "),
-#     "gender" : input("Gender: "),
-# }
-# add_team(input)
+def refresh_rankings():
+    process = CrawlerProcess(get_project_settings())
+    teams = get_teams()
 
-# input = input("Name: ")
-# remove_team(input)
+    for team in teams:
+        item = RankingItem(
+            name=team["name"],
+            division=team["division"],
+            gender=team["gender"]
+        )
+        process.crawl(RankingsSpider, team=item)
 
-# print(get_teams())
+    process.start()
