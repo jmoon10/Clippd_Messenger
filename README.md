@@ -1,53 +1,106 @@
-# Clippd team rankings
+# ⛳ Clippd Messenger
 
-Look up one team's current national golf ranking with Scrapy and save it to MongoDB.
+A Telegram bot for following college golf teams across divisions. I built it to check a shortlist of schools in one chat instead of searching [Clippd’s leaderboard](https://scoreboard.clippd.com/rankings) for each team.
 
-## Run a lookup
+**Python · Scrapy · MongoDB Atlas · python-telegram-bot**
 
-From the repository root, activate the existing virtual environment and enter the directory containing `scrapy.cfg`.
+## What it looks like
+
+Send `/rankings` to refresh the teams you follow. Each number belongs to that team’s division and gender. The example below uses sample ranks.
+
+> **⛳ Rankings · 2**
+>
+> **Men’s · NCAA Division I**<br>
+> **#1** Oklahoma State University
+>
+> **Women’s · NCAA Division III**<br>
+> **#7** Trinity University (Texas)
+
+## Commands
+
+| Send in Telegram | What happens |
+| --- | --- |
+| `/rankings` | Refreshes Clippd rankings and groups them by division, men’s teams first. Each group is sorted by rank. |
+| `/teams` | Uses the same groups as `/rankings`, with schools listed A–Z within each division. |
+| `/add Oklahoma State 1` | Looks up the team on Clippd and saves its rank. |
+| `/remove Trinity` | Removes one matching team. If several match, the list stays unchanged. |
+| `/help` | Shows command examples and accepted divisions. |
+
+**Adding teams.** Enter the full or short school name and division. **Men’s teams are the default.** Both `/add Oklahoma State 1` and `/add Oklahoma State 1 men` select the men’s team. Use `/add Oklahoma State 1 women` for the women’s team. Use `1`, `2`, `3`, `NAIA`, `NJCAA I`, `NJCAA II`, or `NJCAA III`.
+
+**Narrowing a removal.** An exact school name takes priority over a partial match. If you follow both programs at one school, try `/remove Trinity women` or `/remove Trinity 3 women`.
+
+## How it works
+
+[The bot](clippd_messenger/bot.py) listens for commands in one configured Telegram chat. [Team management](clippd_messenger/my_teams.py) uses the [Scrapy spider’s matching rules](clippd_messenger/clippd_messenger/spiders/rankings.py) to check the school, division and gender before saving a team in MongoDB.
+
+`/teams` reads the saved list directly. `/rankings` checks up to four schools at a time in worker threads. If Clippd can’t confirm a new rank, the bot labels the previous rank as saved data and continues with the other schools.
+
+## Engineering challenges
+
+### Matching the right school
+
+Clippd’s search can return several schools for a partial name. I matched results against both the official school name and the short leaderboard name, then checked division and gender. An add succeeds only when one ranked result matches.
+
+The reverse problem showed up when I tried to remove `Trinity University (Texas)`. MongoDB interpreted the parentheses as a regex group and missed the saved name. Escaping the input fixed the lookup. The removal code now checks for ambiguity and deletes by document ID.
+
+### Moving from scheduled delivery to on-demand updates
+
+I initially tested scheduled Telegram updates with GitHub Actions. My laptop could reach MongoDB Atlas, but the hosted runner timed out because its IP address differed from mine. I used the Atlas API to grant temporary access for each run and revoke it afterward.
+
+Manual runs succeeded, but the scheduled trigger produced no recorded runs during testing. I moved the refresh into `/rankings` so users can request current standings directly. This removed the need for a hosted scheduler and temporary network access.
+
+## Run locally
+
+Use Python 3.15, a Telegram bot token, a numeric chat ID and a MongoDB database accessible from the host. From the repository root on Linux or macOS, set up the environment.
 
 ```bash
+python3.15 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Create a local `.env` in the repository root. Replace the placeholders and keep credentials out of Git.
+
+```dotenv
+TELEGRAM_BOT_TOKEN=<bot-token>
+TELEGRAM_CHAT_ID=<numeric-chat-id>
+MONGO_URI=<mongodb-connection-string>
+MONGO_DB=clippd_rankings
+```
+
+### Listen for commands
+
+```bash
+python clippd_messenger/bot.py
+```
+
+The bot sends the command guide to the configured chat each time it starts. Send `/help` to see it again. Run one polling process per token. Everyone in a configured group chat shares the same followed teams.
+
+### Optional manual Telegram delivery test
+
+I used [main.py](clippd_messenger/main.py) and [messenger.py](clippd_messenger/messenger.py) to test sending a Telegram summary without starting the interactive bot. `main.py` refreshes the followed teams with Scrapy, then calls `messenger.py` to format and send one message. Check the configured chat to confirm delivery.
+
+From the repository root, run the following in a separate terminal with the virtual environment active. The working directory lets Scrapy find `scrapy.cfg`.
+
+```bash
 cd clippd_messenger
-scrapy crawl rankings -a team="Oklahoma State University" -a division=1 -a gender=men -O -:json
+python main.py
 ```
 
-This prints the result and saves it to MongoDB. To preview without writing to MongoDB, add `-s ITEM_PIPELINES='{}'` to the command.
+This writes to MongoDB and sends a real Telegram message. To preview a single lookup without saving it or sending a message, run this from the same directory.
 
-Example from [Clippd's November 19, 2026 leaderboard](https://scoreboard.clippd.com/rankings/leaderboard?rankingType=Team&gender=Men&division=NCAA+Division+I&season=2027)
-
-```json
-[
-  {"division": "NCAA Division I", "name": "Oklahoma State University", "gender": "men", "ranking": 1}
-]
+```bash
+scrapy crawl rankings -a team="Oklahoma State" -a division=1 -a gender=men -s ITEM_PIPELINES='{}' -O -:json
 ```
 
-Use Clippd's full school name or its short leaderboard name. The spider ignores case and accepts `men` or `women`. Division defaults to NCAA Division I and gender defaults to men. Use `1`, `2`, or `3` for NCAA divisions. The spider also accepts `NAIA`, `NJCAA I`, `NJCAA II`, and `NJCAA III`.
+## Tests
 
-## Specify a RankingItem in Python
+From the repository root with the virtual environment active, run the [offline tests](clippd_messenger/tests).
 
-Run this from the same directory as `scrapy.cfg`. Change the three fields in `team` to select a different team.
-
-```python
-from scrapy.crawler import CrawlerProcess
-from scrapy.utils.project import get_project_settings
-
-from clippd_messenger.items import RankingItem
-from clippd_messenger.spiders.rankings import RankingsSpider
-
-team = RankingItem(name="Oklahoma State University", division="1", gender="men")
-
-process = CrawlerProcess(get_project_settings())
-process.crawl(RankingsSpider, team=team)
-process.start()
+```bash
+cd clippd_messenger
+python -m unittest discover -s tests -v
 ```
 
-The spider sends the team filters to the JSON search used by [Clippd's rankings page](https://scoreboard.clippd.com/rankings). This covers teams beyond the initially visible rows. It checks the returned division, gender and exact full or short name because search can also return partial matches. It yields a new `RankingItem` with the full school name and integer `rank` from Clippd. The input object stays unchanged. Missing, ambiguous or unranked results produce a warning and leave any saved rank unchanged.
-
-## MongoDB and tests
-
-Set `MONGO_URI` and `MONGO_DB` in the repository root's `.env`. The defaults are local MongoDB and the database `clippd_rankings`. The pipeline updates the matching document in `team_rankings` or inserts one on the first lookup. It matches on division, full school name and gender, so repeated runs keep the latest successful ranking for each team.
-
-The existing environment includes Scrapy, PyMongo and python-dotenv. For a fresh virtual environment, install them with `python -m pip install "Scrapy>=2.14,<3" "pymongo>=4,<5" python-dotenv`.
-
-Run the offline tests from the directory containing `scrapy.cfg` with `python -m unittest discover -s tests -v`.
+The tests cover search filters, short-name matching, duplicate adds, ambiguous removals, MongoDB updates, menu registration, ranking order and long Telegram replies. They use simulated responses and leave live teams and chats untouched.

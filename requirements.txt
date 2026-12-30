@@ -43,11 +43,11 @@ pymongo==4.20.3
 pyOpenSSL==26.5.1
 python-dateutil==4.0.0
 python-dotenv==1.2.5
+python-telegram-bot==22.8
 queuelib==1.10.0
 requests==2.34.2
 requests-file==3.0.1
 rich==15.0.0
-schedule==1.2.2
 Scrapy==2.20.0
 service-identity==26.1.0
 tldextract==5.4.0

@@ -22,7 +22,7 @@ class RankingsSpider(scrapy.Spider):
             team = RankingItem(name=team, division=division, gender=gender)
         self.team = team
 
-    async def start(self):
+    def search_url(self):
         # Omitting season selects Clippd's current rankings.
         params = {
             "rankingType": "Team",
@@ -31,10 +31,10 @@ class RankingsSpider(scrapy.Spider):
             "sortField": "rank",
             "query": self.team.name,
         }
-        yield scrapy.Request(
-            f"https://scoreboard.clippd.com/api/search/rankings?{urlencode(params)}",
-            headers={"Accept": "application/json"},
-        )
+        return f"https://scoreboard.clippd.com/api/search/rankings?{urlencode(params)}"
+
+    async def start(self):
+        yield scrapy.Request(self.search_url(), headers={"Accept": "application/json"})
 
     def _matches(self, row):
         if (
