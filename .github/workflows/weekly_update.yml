@@ -8,6 +8,8 @@ on:
 permissions:
   contents: read
 
+concurrency: weekly-golf-rankings
+
 jobs:
   update-rankings:
     runs-on: ubuntu-latest
@@ -25,6 +27,14 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
 
+      - name: Temporarily authorize this runner in Atlas
+        id: atlas
+        env:
+          ATLAS_CLIENT_ID: ${{ secrets.ATLAS_CLIENT_ID }}
+          ATLAS_CLIENT_SECRET: ${{ secrets.ATLAS_CLIENT_SECRET }}
+          ATLAS_PROJECT_ID: ${{ secrets.ATLAS_PROJECT_ID }}
+        run: python .github/scripts/atlas_access.py grant
+
       - name: Update rankings and send Telegram message
         working-directory: clippd_messenger
         env:
@@ -33,3 +43,12 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python main.py
+
+      - name: Remove this run's temporary Atlas entry
+        if: always() && steps.atlas.outputs.ip != ''
+        env:
+          ATLAS_CLIENT_ID: ${{ secrets.ATLAS_CLIENT_ID }}
+          ATLAS_CLIENT_SECRET: ${{ secrets.ATLAS_CLIENT_SECRET }}
+          ATLAS_PROJECT_ID: ${{ secrets.ATLAS_PROJECT_ID }}
+          RUNNER_IP: ${{ steps.atlas.outputs.ip }}
+        run: python .github/scripts/atlas_access.py revoke
