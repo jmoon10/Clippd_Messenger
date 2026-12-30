@@ -19,8 +19,8 @@ def send_message(message):
         "text": MESSAGE
     }
 
-    # response = requests.post(url, json=payload)
-    print("Response Sent!")
+    response = requests.post(url, json=payload)
+    print("response.json()")
 
 from my_teams import get_teams
 def create_message():
